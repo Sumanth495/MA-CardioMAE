@@ -1,0 +1,32 @@
+name: mtp
+channels:
+  - pytorch
+  - nvidia
+  - defaults
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - torch==2.5.1
+      - torchvision==0.20.1
+      - torchaudio==2.5.1
+      - einops==0.6.0
+      - h5py
+      - mergedeep==1.3.4
+      - numpy==1.26.4
+      - pandas==1.5.3
+      - PyYAML==6.0.1
+      - scipy==1.11.4
+      - tensorboard
+      - wandb
+      - torchmetrics
+      - tqdm
+      - wfdb
+
+# Notes:
+# - Installed with: pip install torch==2.5.1 torchvision==0.20.1 torchaudio==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+#   (cu121 wheel is compatible with the server's CUDA 12.2 driver)
+# - Re-export after installing anything new:
+#     conda env export --no-builds > environment.yml
+# - Recreate on a fresh machine with:
+#     conda env create -f environment.yml

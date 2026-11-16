@@ -1,0 +1,41 @@
+# PCG -> ECG generation (extra task, built on top of Stages 1-5 without changing
+# anything about them). Copy before editing:
+#   cp configs/pcg_to_ecg_v1_TEMPLATE.yaml configs/pcg_to_ecg_v1.yaml
+
+seed: 0
+device: cuda
+
+model:
+  seq_len: 2250
+  patch_size: 75
+  num_leads: 12          # capacity, matches the pretrained encoder -- unrelated to
+                         # the fact PCG is fed as 1 channel per sample
+  num_modalities: 2
+  decoder_depth: 4
+  decoder_heads: 8
+  freeze_encoder: true    # keeps the pretrained encoder completely untouched --
+                          # only the new decoder trains. Set false later, once
+                          # you have a frozen-encoder baseline result, if you
+                          # want to see whether allowing the encoder to adapt
+                          # helps (at the cost of no longer being "Stages 1-5,
+                          # unchanged" underneath this task).
+
+# EDIT ME -- your best Stage 4 encoder checkpoint
+encoder_path: outputs/joint_v1_normpix_v2/encoder.pth
+
+dataset:
+  # EDIT ME -- from data/process_ephnogram_paired.py's output, split into train/valid
+  train_csv: data/ephnogram_paired/index/train.csv
+  valid_csv: data/ephnogram_paired/index/valid.csv
+  pkl_dir: data/ephnogram_paired/pkl
+  fs: 250
+  crop_length: 2250
+
+dataloader:
+  batch_size: 32
+  num_workers: 4
+
+train:
+  epochs: 100
+  lr: 0.0003
+  weight_decay: 0.05

@@ -1,0 +1,175 @@
+\documentclass{beamer}
+\usetheme{Madrid}
+\usecolortheme{default}
+
+\title{MA-CardioMAE: A Modality-Agnostic Cardiac Encoder}
+\subtitle{MTP Progress Review}
+\author{Sumanth Ippili}
+\institute{Vision and Intelligent Systems, IIT Kharagpur}
+\date{\today}
+
+\begin{document}
+
+\frame{\titlepage}
+
+\begin{frame}{Motivation}
+\begin{itemize}
+    \item 12-lead ECG requires trained personnel and dedicated equipment --- not always available in rural or low-resource clinical settings
+    \item Heart sound (PCG), captured via digital stethoscope, is cheap, portable, and increasingly available on low-cost devices
+    \item In practice, only \textbf{one} cardiac modality may be available for a given patient/visit --- models trained on a single modality cannot be reused across settings
+    \item Labeled cardiac data (diagnoses) is scarce and expensive; self-supervised pretraining reduces this dependency
+    \item \textbf{A single model that works with ECG, PCG, or both --- and degrades gracefully when a modality is missing --- would be far more deployable}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Problem Statement}
+\begin{itemize}
+    \item Existing self-supervised cardiac representation learning methods (e.g.\ ST-MEM) are designed for a \textbf{single} modality
+    \item ST-MEM specifically exploits cross-lead redundancy unique to multi-lead ECG --- this mechanism has no direct equivalent in single-channel PCG
+    \item No existing shared encoder is jointly pretrained across ECG and PCG using \textbf{unpaired} data, while remaining usable when only one modality is available at inference
+    \item \textbf{Research problem:} design and validate a modality-agnostic encoder that learns generalizable cardiac representations from both ECG and PCG, without requiring paired simultaneous recordings during pretraining
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Related Work}
+\begin{itemize}
+    \item \textbf{Masked reconstruction (ECG):} ST-MEM (Na et al., ICLR 2024) --- spatio-temporal patchifying with lead-embedding indicators; MTAE, MLAE --- simpler masked-autoencoding baselines evaluated in the same work
+    \item \textbf{Contrastive ECG SSL:} lead- and view-based contrastive objectives (e.g.\ CLOCS-style multi-lead consistency) --- different pretraining signal than masked reconstruction
+    \item \textbf{PCG / heart sound classification:} predominantly supervised (CNN/RNN on raw waveform or spectrogram), as in the original PhysioNet/CinC 2016 Challenge submissions --- limited prior work on PCG-specific self-supervised pretraining
+    \item \textbf{Gap:} no shared masked-autoencoding encoder spanning both modalities with an explicit modality indicator, to our knowledge
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Goal \& Objectives}
+\textbf{Goal:} A modality-agnostic shared transformer encoder, robust to missing modalities, pretrained via masked autoencoding on unpaired ECG and PCG.
+\vspace{0.3cm}
+\begin{enumerate}
+    \item Reproduce and validate an ECG self-supervised baseline (ST-MEM) \hfill \checkmark
+    \item Test cross-modal transferability of an ECG-pretrained encoder to PCG \hfill \checkmark
+    \item Extend the architecture with modality embeddings (in addition to lead embeddings)
+    \item Generalize masking and decoding to support variable lead-count inputs
+    \item Unpaired masked pretraining: ECG (Chapman + Ningbo + CODE-15) and PCG (PhysioNet 2016 + CirCor DigiScope) separately
+    \item Paired fine-tuning with random modality dropout on PhysioNet 2016 training-a (simultaneous ECG+PCG)
+    \item Evaluate downstream performance and robustness to missing modality at inference
+\end{enumerate}
+\end{frame}
+
+\begin{frame}{Baseline: ST-MEM on ECG (PTB-XL)}
+\begin{itemize}
+    \item Reproduced ST-MEM ViT-Base, fine-tuned end-to-end on PTB-XL 5-class diagnostic classification
+    \item Validates the encoder implementation and gives a reference checkpoint for transfer experiments
+\end{itemize}
+\vspace{0.5cm}
+\begin{table}
+\centering
+\begin{tabular}{lccc}
+\toprule
+Mode & Accuracy & F1 macro & AUROC \\
+\midrule
+Fine-tune (ours) & 0.7365 & 0.6372 & 0.9212 \\
+Fine-tune (paper) & 0.762 & 0.547 & 0.890 \\
+\bottomrule
+\end{tabular}
+\caption{ST-MEM ViT-Base, PTB-XL 5-class diagnostic classification}
+\end{table}
+\end{frame}
+
+\begin{frame}{Motivating Question}
+\begin{block}{Before building the full joint-pretraining pipeline\ldots}
+Does an ECG-pretrained encoder already carry any signal useful for a completely different cardiac modality (PCG / heart sound)?
+\end{block}
+\vspace{0.3cm}
+\begin{itemize}
+    \item If \textbf{yes}, even partially $\rightarrow$ supports the premise that cardiac modalities share learnable structure
+    \item If the gap between a frozen encoder and a fine-tuned one is large $\rightarrow$ motivates \emph{joint} pretraining rather than reusing a single-modality encoder off-the-shelf
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Experiment: ECG $\rightarrow$ PCG Transfer}
+\begin{itemize}
+    \item \textbf{Data:} PhysioNet 2016 Heart Sound Database (training-a to f), normal vs.\ abnormal classification
+    \item \textbf{Architecture:} same ST-MEM ViT-Base encoder, \texttt{num\_leads} reduced from 12 $\to$ 1, \texttt{num\_classes} $=2$
+    \item \textbf{Weight transfer:} patch embedding, positional embedding, and all transformer blocks reused unchanged; only the per-lead embedding table needed adaptation (lead 0 embedding reused directly)
+    \item \textbf{Two settings compared:}
+    \begin{itemize}
+        \item \emph{Linear probe} --- encoder frozen, only classification head trained
+        \item \emph{Fine-tune} --- full encoder unfrozen
+    \end{itemize}
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Results: Cross-Modality Transfer}
+\begin{table}
+\centering
+\begin{tabular}{llccc}
+\toprule
+Task & Mode & Accuracy & F1 macro & AUROC \\
+\midrule
+ECG (PTB-XL) & Fine-tune & 0.7365 & 0.6372 & 0.9212 \\
+PCG (normal/abnormal) & Fine-tune & 0.7387 & 0.6932 & 0.7920 \\
+PCG (normal/abnormal) & Linear Probe & 0.6579 & 0.6137 & 0.6627 \\
+\bottomrule
+\end{tabular}
+\caption{Test-set results (held-out split, not validation-peak)}
+\end{table}
+\vspace{0.3cm}
+\begin{itemize}
+    \item Frozen ECG-pretrained encoder: AUROC 0.663 on PCG --- clearly above chance (0.5)
+    \item Fine-tuning recovers a further $\sim$13 AUROC points
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Interpretation}
+\begin{itemize}
+    \item The frozen encoder already carries \textbf{transferable structure} across ECG and PCG --- both modalities encode the same underlying cardiac cycle
+    \item But the gap between linear probe and fine-tune shows this transfer is \textbf{incomplete}: an ECG-only pretrained encoder does not by itself capture PCG-specific structure
+    \item This is direct evidence for the MA-CardioMAE premise: a shared encoder \textbf{jointly pretrained} on both modalities should need less task-specific adaptation than one pretrained on a single modality and reused
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Challenges \& Learnings}
+\begin{itemize}
+    \item \textbf{Environment/library drift:} \texttt{torch.\_six} removal in PyTorch 2.0, lead-name casing mismatch (\texttt{aVR} vs \texttt{AVR}) in PTB-XL --- required patching the base repository
+    \item \textbf{Class imbalance:} naive cross-entropy on PCG collapsed to majority-class prediction (frozen Accuracy/F1 across epochs despite improving AUROC) --- resolved via inverse-frequency class weighting
+    \item \textbf{Checkpoint/metric-key mismatches:} \texttt{torchmetrics} names collections by instantiated class (\texttt{MulticlassF1Score}), not the config string --- caused a silent best-checkpoint lookup failure
+    \item \textbf{Evaluation rigor:} validation-peak metrics overstate performance versus true held-out test metrics --- adopted test-set numbers as the reported standard going forward
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Next Steps}
+\begin{enumerate}
+    \item \textbf{Modality embedding} --- extend the encoder with a per-modality embedding (in addition to existing lead embeddings), added uniformly across all patches of a sample
+    \item \textbf{Generalize masking \& decoder} to operate on variable \texttt{num\_leads} at run-time, so one model instance can process ECG and PCG batches
+    \item \textbf{Unpaired masked pretraining} on ECG (Chapman + Ningbo + CODE-15) and PCG (PhysioNet 2016 + CirCor DigiScope) separately
+    \item \textbf{Paired fine-tuning} with random modality dropout on PhysioNet 2016 training-a (simultaneous ECG+PCG)
+    \item Evaluate robustness to missing modalities at inference
+\end{enumerate}
+\end{frame}
+
+\begin{frame}{Tentative Timeline}
+\small
+\begin{table}
+\centering
+\begin{tabular}{ll}
+\toprule
+Period & Milestone \\
+\midrule
+Month 1--1.5 (done) & ECG baseline reproduction; ECG$\to$PCG transfer study \\
+Month 2 & Modality embedding \& generalized masking/decoder \\
+Month 3 & Unpaired masked pretraining on ECG \\
+Month 3--4 & Unpaired masked pretraining on PCG; joint encoder \\
+Month 4--5 & Paired fine-tuning with modality dropout \\
+Month 5--6 & Robustness evaluation; ablations; thesis writing \\
+\bottomrule
+\end{tabular}
+\end{table}
+\end{frame}
+
+\begin{frame}
+\centering
+\Large Thank you \\
+\vspace{0.3cm}
+\normalsize Questions?
+\end{frame}
+
+\end{document}

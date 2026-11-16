@@ -1,0 +1,41 @@
+# Stage 5: paired fine-tuning with modality dropout, on PhysioNet 2016 training-a.
+# Copy this file rather than editing in place:
+#   cp configs/finetune/paired_v1_TEMPLATE.yaml configs/finetune/paired_v1.yaml
+# Fields marked EDIT ME must be filled in before this config will run.
+
+seed: 0
+device: cuda
+
+model:
+  seq_len: 2250
+  patch_size: 75
+  num_leads: 12          # must match what the pretrained encoder was built with (capacity,
+                         # not the per-call lead count -- both ECG and PCG here use num_leads=1
+                         # per sample, see util/paired_dataset.py's docstring)
+  num_modalities: 2
+  num_classes: 2          # normal / abnormal (PhysioNet 2016 training-a's REFERENCE.csv labels)
+
+# EDIT ME -- your best Stage 4 encoder checkpoint
+encoder_path: outputs/joint_v1_normpix_v2/encoder.pth
+
+modality_dropout_prob: 0.5   # probability of dropping EACH modality independently per
+                              # sample during training (never drops both at once).
+                              # 0.5 gives roughly equal exposure to both-present,
+                              # ECG-only, and PCG-only cases.
+
+dataset:
+  # EDIT ME -- from data/process_training_a_paired.py's output, split into train/valid
+  train_csv: data/paired_training_a/index/train.csv
+  valid_csv: data/paired_training_a/index/valid.csv
+  pkl_dir: data/paired_training_a/pkl
+  fs: 250
+  crop_length: 2250
+
+dataloader:
+  batch_size: 32
+  num_workers: 4
+
+train:
+  epochs: 50
+  lr: 0.0001
+  weight_decay: 0.05

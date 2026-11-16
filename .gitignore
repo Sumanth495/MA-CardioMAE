@@ -1,0 +1,34 @@
+# data (never commit raw datasets — symlink instead, see data/README.md)
+data/*
+!data/README.md
+!data/process_ecg.py
+!data/dummy/
+*.wav
+*.dat
+*.hea
+*.pkl
+
+# outputs and checkpoints (large, run-specific — never committed)
+outputs/*
+!outputs/.gitkeep
+pretrained_checkpoints/*
+!pretrained_checkpoints/.gitkeep
+*.pth
+*.ckpt
+*events.out.tfevents*
+log.txt
+test_metrics.csv
+
+# notebooks checkpoints
+notebooks/.ipynb_checkpoints/
+.ipynb_checkpoints/
+
+# python
+__pycache__/
+*.pyc
+venv/
+*.egg-info/
+
+# editor / OS
+.vscode/settings.json
+.DS_Store
