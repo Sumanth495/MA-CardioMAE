@@ -32,3 +32,11 @@ venv/
 # editor / OS
 .vscode/settings.json
 .DS_Store
+
+# extra logs / checkpoints / secrets
+*.log
+*.pt
+.env
+wandb/
+runs/
+.venv/
